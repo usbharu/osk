@@ -1,0 +1,103 @@
+.osk {
+    background-color: @osk_surface;
+    color: @osk_text;
+}
+
+.osk button.osk-key {
+    background: @osk_key;
+    color: @osk_text;
+    border: 1px solid @osk_border;
+    border-radius: 8px;
+    box-shadow: none;
+    padding: 2px;
+    min-width: 0;
+    min-height: 0;
+    font-size: 13px;
+}
+
+.osk button.osk-key-special {
+    background: @osk_special;
+    font-weight: 600;
+}
+
+.osk button.osk-key-action {
+    background: @osk_panel;
+    color: @osk_muted;
+    font-size: 12px;
+}
+
+.osk button.osk-key:hover {
+    background: @osk_hover;
+}
+
+.osk button.osk-key:active,
+.osk button.osk-key.suggested-action {
+    background: @osk_accent;
+    color: @osk_accent_ink;
+}
+
+.osk .osk-candidates {
+    background-color: @osk_panel;
+    border: 1px solid @osk_border;
+    border-radius: 10px;
+    padding: 8px;
+}
+
+.osk .osk-candidate-title {
+    color: @osk_accent;
+    font-weight: 600;
+}
+
+.osk .osk-page-number {
+    color: @osk_muted;
+}
+
+.osk .osk-candidate-list {
+    background-color: transparent;
+    color: @osk_text;
+}
+
+.osk .osk-candidate-list row {
+    border-radius: 6px;
+    padding: 3px 6px;
+}
+
+.osk .osk-candidate-list row:hover {
+    background-color: @osk_hover;
+}
+
+.osk .osk-candidate-list row:selected {
+    background-color: @osk_accent;
+    color: @osk_accent_ink;
+}
+
+.osk .osk-candidate-controls button {
+    background: @osk_key;
+    color: @osk_text;
+    border: 1px solid @osk_border;
+    border-radius: 6px;
+    box-shadow: none;
+    padding: 2px 6px;
+    min-height: 0;
+}
+
+.osk .osk-candidate-controls button:hover {
+    background: @osk_hover;
+}
+
+.osk .osk-candidate-controls button:disabled {
+    background: @osk_panel;
+    color: @osk_muted;
+    opacity: 0.55;
+}
+
+.osk .osk-drag-handle {
+    border-radius: 6px;
+    color: @osk_muted;
+    font-size: 17px;
+}
+
+.osk .osk-drag-handle:hover {
+    background-color: @osk_panel;
+    color: @osk_text;
+}

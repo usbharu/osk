@@ -1,0 +1,7 @@
+{
+  "uuid": "osk@usbharu.local",
+  "name": "osk",
+  "description": "Rust 製 JIS キーボードを GNOME の入力処理と Mozc に接続します。",
+  "version": 9,
+  "shell-version": ["51"]
+}

@@ -1,0 +1,4 @@
+/target/
+/extension/osk
+*.shell-extension.zip
+node_modules/
