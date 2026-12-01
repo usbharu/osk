@@ -3,6 +3,7 @@ pub enum Action {
     Character(char, char),
     Key(u32),
     Shift,
+    Control,
     Close,
 }
 
@@ -25,6 +26,8 @@ const fn shift(width: f64) -> Key {
     Key { label: "Shift", width, action: Action::Shift }
 }
 
+const CONTROL: Key = Key { label: "Ctrl", width: 1.75, action: Action::Control };
+
 pub const ESCAPE: Key = special("Esc", 1.25, 0xff1b);
 pub const DELETE: Key = special("Delete", 1.5, 0xffff);
 
@@ -45,7 +48,7 @@ pub const QWERTY: &[Key] = &[
 ];
 
 pub const HOME: &[Key] = &[
-    special("英数", 1.75, 0xff30),
+    CONTROL,
     pair("", 'a', 'A'), pair("", 's', 'S'), pair("", 'd', 'D'), pair("", 'f', 'F'),
     pair("", 'g', 'G'), pair("", 'h', 'H'), pair("", 'j', 'J'), pair("", 'k', 'K'),
     pair("", 'l', 'L'), pair("", ';', '+'), pair("", ':', '*'), pair("", ']', '}'),
@@ -60,10 +63,8 @@ pub const LOWER: &[Key] = &[
 ];
 
 pub const SPACE: &[Key] = &[
-    special("無変換", 1.75, 0xff22),
-    special("空白", 4.25, 0x20),
-    special("変換", 1.75, 0xff23),
-    special("かな", 1.5, 0xff27),
+    CONTROL,
+    special("空白", 7.5, 0x20),
     special("←", 1., 0xff51), special("↑", 1., 0xff52),
     special("↓", 1., 0xff54), special("→", 1., 0xff53),
     Key { label: "閉じる", width: 2.25, action: Action::Close },

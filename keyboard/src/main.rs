@@ -142,7 +142,11 @@ impl CandidatePane {
     }
 }
 
-type ShiftState = Rc<Cell<bool>>;
+#[derive(Default)]
+struct Modifiers {
+    shift: Cell<bool>,
+    control: Cell<bool>,
+}
 type Legends = Rc<std::cell::RefCell<Vec<(gtk::Button, layout::Key)>>>;
 
 fn label_for(key: layout::Key, shifted: bool) -> String {
@@ -153,7 +157,7 @@ fn label_for(key: layout::Key, shifted: bool) -> String {
     }
 }
 
-fn make_key(key: layout::Key, size: &KeyboardSize, shift: &ShiftState, legends: &Legends, loop_: &glib::MainLoop) -> gtk::Button {
+fn make_key(key: layout::Key, size: &KeyboardSize, modifiers: &Rc<Modifiers>, legends: &Legends, loop_: &glib::MainLoop) -> gtk::Button {
     let button = gtk::Button::with_label(&label_for(key, false));
     button.set_focusable(false);
     let width = ((key.width * size.key_unit).round() as i32 - size.gap).max(1);
@@ -164,28 +168,35 @@ fn make_key(key: layout::Key, size: &KeyboardSize, shift: &ShiftState, legends: 
     }
     legends.borrow_mut().push((button.clone(), key));
 
-    let shift = shift.clone();
+    let modifiers = modifiers.clone();
     let legends = Rc::downgrade(legends);
     let loop_ = loop_.clone();
     button.connect_clicked(move |_| {
+        let send_key = |keysym: u32| {
+            send(json!({"kind": "key", "keysym": keysym, "control": modifiers.control.replace(false)}));
+        };
         match key.action {
             layout::Action::Character(lower, upper) => {
-                let character = if shift.replace(false) { upper } else { lower };
-                send(json!({"kind": "key", "keysym": character as u32}));
+                let character = if modifiers.shift.replace(false) { upper } else { lower };
+                send_key(character as u32);
             }
-            layout::Action::Key(keysym) => send(json!({"kind": "key", "keysym": keysym})),
-            layout::Action::Shift => shift.set(!shift.get()),
+            layout::Action::Key(keysym) => send_key(keysym),
+            layout::Action::Shift => modifiers.shift.set(!modifiers.shift.get()),
+            layout::Action::Control => modifiers.control.set(!modifiers.control.get()),
             layout::Action::Close => loop_.quit(),
         }
         if let Some(legends) = legends.upgrade() {
             for (button, key) in legends.borrow().iter() {
-                button.set_label(&label_for(*key, shift.get()));
-                if matches!(key.action, layout::Action::Shift) {
-                    if shift.get() {
-                        button.add_css_class("suggested-action");
-                    } else {
-                        button.remove_css_class("suggested-action");
-                    }
+                button.set_label(&label_for(*key, modifiers.shift.get()));
+                let active = match key.action {
+                    layout::Action::Shift => modifiers.shift.get(),
+                    layout::Action::Control => modifiers.control.get(),
+                    _ => continue,
+                };
+                if active {
+                    button.add_css_class("suggested-action");
+                } else {
+                    button.remove_css_class("suggested-action");
                 }
             }
         }
@@ -194,18 +205,18 @@ fn make_key(key: layout::Key, size: &KeyboardSize, shift: &ShiftState, legends: 
 }
 
 fn build_keyboard(size: &KeyboardSize, loop_: &glib::MainLoop, legends: &Legends) -> (gtk::Box, gtk::Box) {
-    let shift = Rc::new(Cell::new(false));
+    let modifiers = Rc::new(Modifiers::default());
     let column = gtk::Box::new(gtk::Orientation::Vertical, size.gap);
     let row = |keys: &[layout::Key]| {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, size.gap);
         for key in keys {
-            row.append(&make_key(*key, size, &shift, legends, loop_));
+            row.append(&make_key(*key, size, &modifiers, legends, loop_));
         }
         row
     };
     let actions = gtk::Box::new(gtk::Orientation::Horizontal, size.gap);
     let action_button = |key| {
-        let button = make_key(key, size, &shift, legends, loop_);
+        let button = make_key(key, size, &modifiers, legends, loop_);
         button.add_css_class("osk-key-action");
         button.set_height_request((size.key_height * 3 / 4).max(1));
         button
@@ -227,7 +238,7 @@ fn build_keyboard(size: &KeyboardSize, loop_: &glib::MainLoop, legends: &Legends
     letters.append(&row(layout::QWERTY));
     letters.append(&row(layout::HOME));
     middle.append(&letters);
-    middle.append(&make_key(layout::ENTER, size, &shift, legends, loop_));
+    middle.append(&make_key(layout::ENTER, size, &modifiers, legends, loop_));
     column.append(&middle);
     column.append(&row(layout::LOWER));
     column.append(&row(layout::SPACE));

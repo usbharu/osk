@@ -38,13 +38,12 @@ type Client = {
     automatic: boolean;
 };
 
-type KeyEvent = {kind: string; keysym?: number; index?: number};
+type KeyEvent = {kind: string; keysym?: number; control?: boolean; index?: number};
 
 const LABEL = 'osk';
 const HOTKEYS = new Set([
     Clutter.KEY_Escape, Clutter.KEY_Delete, Clutter.KEY_BackSpace, Clutter.KEY_Tab,
-    Clutter.KEY_Return, Clutter.KEY_Zenkaku_Hankaku, Clutter.KEY_Eisu_toggle,
-    Clutter.KEY_Henkan, Clutter.KEY_Muhenkan, Clutter.KEY_Hiragana_Katakana,
+    Clutter.KEY_Return, Clutter.KEY_Zenkaku_Hankaku,
     Clutter.KEY_Left, Clutter.KEY_Right, Clutter.KEY_Up, Clutter.KEY_Down,
 ]);
 
@@ -368,14 +367,22 @@ export default class OskExtension extends Extension {
             const key = event.keysym;
             if (!Number.isInteger(key) || (!(key >= 0x20 && key <= 0x7e) && !HOTKEYS.has(key)))
                 return;
-            if (this._isMozc() && Main.inputMethod.currentFocus &&
+            const control = event.control === true;
+            if (!control && this._isMozc() && Main.inputMethod.currentFocus &&
                 await Main.inputMethod.handleVirtualKey(key))
                 return;
             if (this._client !== client)
                 return;
             const time = GLib.get_monotonic_time();
-            this._device.notify_keyval(time, key, Clutter.KeyState.PRESSED);
-            this._device.notify_keyval(time, key, Clutter.KeyState.RELEASED);
+            if (control)
+                this._device.notify_keyval(time, Clutter.KEY_Control_L, Clutter.KeyState.PRESSED);
+            try {
+                this._device.notify_keyval(time, key, Clutter.KeyState.PRESSED);
+                this._device.notify_keyval(time, key, Clutter.KeyState.RELEASED);
+            } finally {
+                if (control)
+                    this._device.notify_keyval(time, Clutter.KEY_Control_L, Clutter.KeyState.RELEASED);
+            }
             return;
         }
         if (!this._isMozc() || !this._panel || !this._candidates.visible)
