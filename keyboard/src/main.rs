@@ -35,9 +35,36 @@ fn send(value: serde_json::Value) {
     let _ = writeln!(stdout, "{value}").and_then(|_| stdout.flush());
 }
 
-fn candidate_pane() -> (gtk::Box, CandidatePane) {
-    let pane = gtk::Box::new(gtk::Orientation::Vertical, 5);
-    pane.set_width_request(195);
+struct KeyboardSize {
+    width: i32,
+    height: i32,
+    margin: i32,
+    gap: i32,
+    pane_width: i32,
+    key_unit: f64,
+    key_height: i32,
+    font_size: f64,
+}
+
+impl KeyboardSize {
+    fn for_monitor(width: i32, height: i32) -> Self {
+        let width = (f64::from(width) * 0.76).round() as i32;
+        let height = (f64::from(height) * 0.27).round() as i32;
+        let margin = (height / 32).max(1);
+        let gap = (height / 64).max(1);
+        let pane_width = width * 23 / 100;
+        let key_unit = f64::from((width - pane_width - 3 * margin).max(1)) / 15.75;
+        let key_height = ((height - 2 * margin - 5 * gap) / 6).max(1);
+        let font_size = (f64::from(key_height) * 0.37).min(key_unit * 0.40).max(1.0);
+
+        Self { width, height, margin, gap, pane_width, key_unit, key_height, font_size }
+    }
+}
+
+fn candidate_pane(size: &KeyboardSize) -> (gtk::Box, CandidatePane) {
+    let pane = gtk::Box::new(gtk::Orientation::Vertical, size.gap);
+    pane.set_width_request(size.pane_width);
+    pane.set_hexpand(true);
     pane.add_css_class("osk-candidates");
     let title = gtk::Label::new(Some("変換候補"));
     title.add_css_class("osk-candidate-title");
@@ -48,6 +75,7 @@ fn candidate_pane() -> (gtk::Box, CandidatePane) {
     for label in [&preedit, &auxiliary] {
         label.set_xalign(0.);
         label.set_wrap(true);
+        label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
         pane.append(label);
     }
 
@@ -63,7 +91,7 @@ fn candidate_pane() -> (gtk::Box, CandidatePane) {
         .build();
     pane.append(&scroll);
 
-    let footer = gtk::Box::new(gtk::Orientation::Horizontal, 5);
+    let footer = gtk::Box::new(gtk::Orientation::Horizontal, size.gap);
     footer.add_css_class("osk-candidate-controls");
     let previous = gtk::Button::with_label("前へ");
     let next = gtk::Button::with_label("次へ");
@@ -100,6 +128,7 @@ impl CandidatePane {
             let text = gtk::Label::new(Some(&format!("{label}  {text}")));
             text.set_xalign(0.);
             text.set_wrap(true);
+            text.set_wrap_mode(gtk::pango::WrapMode::WordChar);
             row.set_child(Some(&text));
             self.list.append(&row);
         }
@@ -124,10 +153,11 @@ fn label_for(key: layout::Key, shifted: bool) -> String {
     }
 }
 
-fn make_key(key: layout::Key, unit: f64, shift: &ShiftState, legends: &Legends, loop_: &glib::MainLoop) -> gtk::Button {
+fn make_key(key: layout::Key, size: &KeyboardSize, shift: &ShiftState, legends: &Legends, loop_: &glib::MainLoop) -> gtk::Button {
     let button = gtk::Button::with_label(&label_for(key, false));
     button.set_focusable(false);
-    button.set_size_request((key.width * unit).round() as i32 - 4, 37);
+    let width = ((key.width * size.key_unit).round() as i32 - size.gap).max(1);
+    button.set_size_request(width, size.key_height);
     button.add_css_class("osk-key");
     if !matches!(key.action, layout::Action::Character(..)) {
         button.add_css_class("osk-key-special");
@@ -163,21 +193,21 @@ fn make_key(key: layout::Key, unit: f64, shift: &ShiftState, legends: &Legends, 
     button
 }
 
-fn build_keyboard(unit: f64, loop_: &glib::MainLoop, legends: &Legends) -> (gtk::Box, gtk::Box) {
+fn build_keyboard(size: &KeyboardSize, loop_: &glib::MainLoop, legends: &Legends) -> (gtk::Box, gtk::Box) {
     let shift = Rc::new(Cell::new(false));
-    let column = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    let column = gtk::Box::new(gtk::Orientation::Vertical, size.gap);
     let row = |keys: &[layout::Key]| {
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, size.gap);
         for key in keys {
-            row.append(&make_key(*key, unit, &shift, legends, loop_));
+            row.append(&make_key(*key, size, &shift, legends, loop_));
         }
         row
     };
-    let actions = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    let actions = gtk::Box::new(gtk::Orientation::Horizontal, size.gap);
     let action_button = |key| {
-        let button = make_key(key, unit, &shift, legends, loop_);
+        let button = make_key(key, size, &shift, legends, loop_);
         button.add_css_class("osk-key-action");
-        button.set_height_request(27);
+        button.set_height_request((size.key_height * 3 / 4).max(1));
         button
     };
     actions.append(&action_button(layout::ESCAPE));
@@ -192,26 +222,29 @@ fn build_keyboard(unit: f64, loop_: &glib::MainLoop, legends: &Legends) -> (gtk:
     actions.append(&action_button(layout::DELETE));
     column.append(&actions);
     column.append(&row(layout::NUMBERS));
-    let middle = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-    let letters = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    let middle = gtk::Box::new(gtk::Orientation::Horizontal, size.gap);
+    let letters = gtk::Box::new(gtk::Orientation::Vertical, size.gap);
     letters.append(&row(layout::QWERTY));
     letters.append(&row(layout::HOME));
     middle.append(&letters);
-    middle.append(&make_key(layout::ENTER, unit, &shift, legends, loop_));
+    middle.append(&make_key(layout::ENTER, size, &shift, legends, loop_));
     column.append(&middle);
     column.append(&row(layout::LOWER));
     column.append(&row(layout::SPACE));
     (column, handle)
 }
 
-fn apply_theme(window: &gtk::Window, display: &gtk::gdk::Display) -> Option<gio::Settings> {
+fn apply_theme(window: &gtk::Window, display: &gtk::gdk::Display, font_size: f64) -> Option<gio::Settings> {
     window.add_css_class("osk");
     let defaults = gtk::CssProvider::new();
     let priority = gtk::STYLE_PROVIDER_PRIORITY_APPLICATION;
     gtk::style_context_add_provider_for_display(display, &defaults, priority);
     let load = move |dark| {
         let palette = if dark { include_str!("../dark.css") } else { include_str!("../light.css") };
-        defaults.load_from_data(&format!("{palette}\n{}", include_str!("../theme.css")));
+        defaults.load_from_data(&format!(
+            "{palette}\n.osk {{ font-size: {font_size:.2}px; }}\n{}",
+            include_str!("../theme.css")
+        ));
         if let Some(settings) = gtk::Settings::default() {
             settings.set_gtk_application_prefer_dark_theme(dark);
         }
@@ -329,31 +362,43 @@ fn run() -> Result<(), Box<dyn Error>> {
     let surface = window.surface().ok_or("GTK surface unavailable")?.downcast::<X11Surface>().map_err(|_| "X11 surface unavailable")?;
     let xid = u32::try_from(surface.xid())?;
     let scale = surface.scale_factor().max(1);
-    let display_width = i32::from(screen.width_in_pixels) / scale;
-    let display_height = i32::from(screen.height_in_pixels) / scale;
-    let unit = f64::from(((display_width - 233) / 16).clamp(29, 50));
-    let width = (unit * 15.75).ceil() as i32 + 222;
-    let height = 264;
-    let _system_appearance = apply_theme(&window, &surface.display());
-    let body = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    body.set_margin_start(8);
-    body.set_margin_end(8);
-    body.set_margin_top(8);
-    body.set_margin_bottom(8);
+    let display = surface.display();
+    let monitors = display.monitors();
+    let pointer = x11.query_pointer(screen.root)?.reply().ok();
+    let monitor = (0..monitors.n_items())
+        .filter_map(|index| monitors.item(index)?.downcast::<gtk::gdk::Monitor>().ok())
+        .map(|monitor| monitor.geometry())
+        .find(|geometry| pointer.as_ref().is_some_and(|pointer| {
+            let x = i32::from(pointer.root_x) / scale;
+            let y = i32::from(pointer.root_y) / scale;
+            x >= geometry.x() && x < geometry.x() + geometry.width()
+                && y >= geometry.y() && y < geometry.y() + geometry.height()
+        }))
+        .or_else(|| display.monitor_at_surface(&surface).map(|monitor| monitor.geometry()))
+        .unwrap_or_else(|| gtk::gdk::Rectangle::new(
+            0, 0, i32::from(screen.width_in_pixels) / scale, i32::from(screen.height_in_pixels) / scale,
+        ));
+    let size = KeyboardSize::for_monitor(monitor.width(), monitor.height());
+    let _system_appearance = apply_theme(&window, &display, size.font_size);
+    let body = gtk::Box::new(gtk::Orientation::Horizontal, size.margin);
+    body.set_margin_start(size.margin);
+    body.set_margin_end(size.margin);
+    body.set_margin_top(size.margin);
+    body.set_margin_bottom(size.margin);
     let legends = Rc::new(std::cell::RefCell::new(Vec::new()));
-    let (keys, handle) = build_keyboard(unit, &loop_, &legends);
+    let (keys, handle) = build_keyboard(&size, &loop_, &legends);
     body.append(&keys);
-    let (pane, widgets) = candidate_pane();
+    let (pane, widgets) = candidate_pane(&size);
     body.append(&pane);
     window.set_child(Some(&body));
-    window.set_default_size(width, height);
+    window.set_default_size(size.width, size.height);
 
     // GDK and x11rb use distinct X connections. Publish the surface first.
     surface.display().sync();
     x11.change_window_attributes(xid, &xproto::ChangeWindowAttributesAux::new().override_redirect(1u32))?.check()?;
     x11.configure_window(xid, &ConfigureWindowAux::new()
-        .x(((display_width - width) / 2).max(0) * scale)
-        .y((display_height - height).max(0) * scale))?.check()?;
+        .x((monitor.x() + (monitor.width() - size.width) / 2) * scale)
+        .y((monitor.y() + monitor.height() - size.height) * scale))?.check()?;
 
     let root = screen.root;
     let bounds = (i32::from(screen.width_in_pixels), i32::from(screen.height_in_pixels));
@@ -418,5 +463,20 @@ mod drag_tests {
         for pointer in [(0, 400), (1196, 400), (600, 0), (600, 799)] {
             assert!(drag.should_close(pointer, (1200, 800), 8));
         }
+    }
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::KeyboardSize;
+
+    #[test]
+    fn a_larger_monitor_scales_all_major_dimensions() {
+        let standard = KeyboardSize::for_monitor(1920, 1080);
+        let large = KeyboardSize::for_monitor(3840, 2160);
+        assert!((large.width - 2 * standard.width).abs() <= 1);
+        assert!((large.height - 2 * standard.height).abs() <= 1);
+        assert!((large.pane_width - 2 * standard.pane_width).abs() <= 2);
+        assert!(large.font_size > standard.font_size);
     }
 }
